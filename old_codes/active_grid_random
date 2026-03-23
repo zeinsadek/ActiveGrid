@@ -1,0 +1,132 @@
+# PORTLAND STATE UNIVERISTY: WET LAB ACTIVE GRID
+# Zein Sadek
+
+import numpy as np
+import time
+import serial
+import serial.tools.list_ports
+import random
+
+def motor_init(port):
+    ser = serial.Serial()
+    ser.port = port
+    ser.baudrate = 9600
+    ser.bytesize = serial.EIGHTBITS
+    ser.parity = serial.PARITY_NONE
+    ser.stopbits = serial.STOPBITS_ONE
+    ser.timeout = 0.1
+    ser.xonxoff = False
+    ser.rtscts = False
+    ser.dsrdtr = False
+    ser.writeTimeout = 0
+    return ser
+
+def send(ser, command):
+    ser.write((command + '\r').encode())
+  
+### Controls for each motor
+motor_details = {
+    'M1': {'COM': '/dev/tty.usbserial-FTVAH5JP0',
+           'Direction': 'CW',
+           'Speed': 1},
+
+    'M2': {'COM': '/dev/tty.usbserial-FTVAH5JP1',
+           'Direction': 'CCW',
+           'Speed': 1},
+
+    'M3': {'COM': '/dev/tty.usbserial-FTVAH5JP2',
+           'Direction': 'CW',
+           'Speed': 1},
+
+    'M4': {'COM': '/dev/tty.usbserial-FTVAH5JP3',
+           'Direction': 'CW',
+           'Speed': 1},
+
+    'M5': {'COM': '/dev/tty.usbserial-FTVAGT6O0',
+           'Direction': 'CW',
+           'Speed': 1},
+
+    ### Sharing driver with M5 for now
+    # 'M6': {'COM': '/dev/tty.usbserial-FTVAH5JP1',
+    #        'Direction': 'CW',
+    #        'Speed': 0},
+
+    'M7': {'COM': '/dev/tty.usbserial-FTVAGT6O2',
+           'Direction': 'CW',
+           'Speed': 1},
+
+    'M8': {'COM': '/dev/tty.usbserial-FTVAGT6O3',
+           'Direction': 'CW',
+           'Speed': 1},
+
+    'M9': {'COM': '/dev/tty.usbserial-FTXIX7OK0',
+           'Direction': 'CW',
+           'Speed': 1},
+
+    'M10': {'COM': '/dev/tty.usbserial-FTXIX7OK1',
+           'Direction': 'CW',
+           'Speed': 1},
+
+    'M11': {'COM': '/dev/tty.usbserial-FTXIX7OK2',
+           'Direction': 'CW',
+           'Speed': 1},
+
+    'M12': {'COM': '/dev/tty.usbserial-FTXIX7OK3',
+           'Direction': 'CW',
+           'Speed': 1}
+}
+
+### Establish serial communication for all motors
+# Store serial item in motor dictionary
+for motor in motor_details.keys():
+    COM = motor_details[motor]['COM']
+    motor_details[motor]['Serial'] = motor_init(COM)
+    motor_details[motor]['Serial'].open()
+    ### TEST
+    ### Sets starting position as zero
+    send(motor_details[motor]['Serial'], 'SP0')
+
+# ##### RANDOMIZER
+lower_speed_limit = 0
+upper_speed_limit = 3
+lower_delay_time = 4
+upper_delay_time = 5
+
+try:
+       while True:
+              rand_direction = np.random.randint(0, high = 2, size = len(motor_details.keys()))
+              rand_speed = np.random.randint(lower_speed_limit, high = upper_speed_limit, size = len(motor_details.keys()))
+
+              # for ii, motor in enumerate(motor_details.keys()):
+              for ii, motor in enumerate(['M1']):
+
+                     # if rand_direction[ii] == 0:
+                     #        set_speed = 'CS' + str(rand_speed[ii])
+                     # elif rand_direction[ii] == 1:
+                     #        set_speed = 'CS' + '-' + str(rand_speed[ii])
+                     set_speed = 'CS' + '-' + str(rand_speed[ii])
+
+                     ## CJ - Commence Jogging
+                     # Start active grid
+                     send(motor_details[motor]['Serial'], 'CJ')
+                     ## CS - Change Speed
+                     # Update with desired speeds
+                     send(motor_details[motor]['Serial'], set_speed)
+                     ## TD - Transmit Delay
+                     # Different delays for each motor
+                     delay = str(np.random.randint(lower_delay_time, high = upper_delay_time))
+                     send(motor_details[motor]['Serial'], 'WT' + delay)
+                     send(motor_details[motor]['Serial'], 'CT')
+
+
+except KeyboardInterrupt:
+       for motor in motor_details.keys():
+              ser = motor_details[motor]['Serial']
+              # SJ - Stop Jogging
+              send(ser, 'SJ')
+              send(ser, 'CS0')
+              send(ser, 'ST')
+        
+              
+       print("Press Ctrl-C to terminate while statement")
+       raise

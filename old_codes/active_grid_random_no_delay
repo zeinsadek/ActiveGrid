@@ -1,0 +1,122 @@
+# PORTLAND STATE UNIVERISTY: WET LAB ACTIVE GRID
+# Zein Sadek
+
+import multiprocessing
+import concurrent.futures
+import itertools
+from threading import Timer
+from tokenize import PseudoExtras
+import numpy as np
+import time
+import serial
+import serial.tools.list_ports
+import random
+
+def motor_init(port):
+    ser = serial.Serial()
+    ser.port = port
+    ser.baudrate = 9600
+    ser.bytesize = serial.EIGHTBITS
+    ser.parity = serial.PARITY_NONE
+    ser.stopbits = serial.STOPBITS_ONE
+    ser.timeout = 0.1
+    ser.xonxoff = False
+    ser.rtscts = False
+    ser.dsrdtr = False
+    ser.writeTimeout = 0
+    return ser
+
+def send(ser, command):
+    ser.write((command + '\r').encode())
+  
+constant_speed = 1
+constant_direction = 'CW'
+
+motor_details = {
+    'M1': {'COM': '/dev/tty.usbserial-FTVAH5JP0',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M2': {'COM': '/dev/tty.usbserial-FTVAH5JP1',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M3': {'COM': '/dev/tty.usbserial-FTVAH5JP2',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M4': {'COM': '/dev/tty.usbserial-FTVAH5JP3',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M5': {'COM': '/dev/tty.usbserial-FTVAGT6O0',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    ### Sharing driver with M5 for now
+    # 'M6': {'COM': '/dev/tty.usbserial-FTVAH5JP1',
+    #        'Direction': constant_direction,
+    #        'Speed': 0},
+
+    'M7': {'COM': '/dev/tty.usbserial-FTVAGT6O2',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M8': {'COM': '/dev/tty.usbserial-FTVAGT6O3',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M9': {'COM': '/dev/tty.usbserial-FTXIX7OK0',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M10': {'COM': '/dev/tty.usbserial-FTXIX7OK1',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M11': {'COM': '/dev/tty.usbserial-FTXIX7OK2',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M12': {'COM': '/dev/tty.usbserial-FTXIX7OK3',
+           'Direction': constant_direction,
+           'Speed': constant_speed}
+}
+
+def motor_setter(motor, speed):
+       set_speed = 'CS' + str(speed)
+       send(motor_details[motor]['Serial'], 'CJ')
+       send(motor_details[motor]['Serial'], set_speed)
+
+### RANDOMIZER
+speed_limit = 5
+
+### INITIALIZE MOTION
+for motor in motor_details.keys():
+       COM = motor_details[motor]['COM']
+       motor_details[motor]['Serial'] = motor_init(COM)
+       motor_details[motor]['Serial'].open()
+       send(motor_details[motor]['Serial'], 'AC20')
+
+if __name__ == '__main__':
+
+       ### INITILIZE
+       rand_speed = np.random.randint(-1  * speed_limit, high = speed_limit, size = len(motor_details.keys()))
+
+       try:
+              while True:
+                     rand_speed = np.random.randint(-1  * speed_limit, high = speed_limit, size = len(motor_details.keys()))
+                     ### MOTOR COMMAND                    
+                     for ii, motor in enumerate(motor_details.keys()):
+                            motor_setter(motor, rand_speed[ii])
+                     
+                     ### DO WE WANT A CONSTANT TIME STEP?
+                     time.sleep(0.1)
+
+       except KeyboardInterrupt:
+              for motor in motor_details.keys():
+                     ser = motor_details[motor]['Serial']
+                     send(ser, 'ST')
+              
+              print("Press Ctrl-C to terminate while statement")
+              raise

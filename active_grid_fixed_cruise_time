@@ -1,0 +1,215 @@
+### ACTIVE GRID CODES
+# Zein Sadek, Portland State University
+# Protocols are based of the work from: Larssen, Jon V., and William J. Devenport. "On the generation of large-scale homogeneous turbulence." Experiments in fluids 50.5 (2011): 1207-1223
+
+import multiprocessing
+import concurrent.futures
+import itertools
+from threading import Timer
+import numpy as np
+import time
+import serial
+import serial.tools.list_ports
+import random
+from scipy.stats import norm
+import matplotlib.pyplot as plt
+
+def motor_init(port):
+    ser = serial.Serial()
+    ser.port = port
+    ser.baudrate = 9600
+    ser.bytesize = serial.EIGHTBITS
+    ser.parity = serial.PARITY_NONE
+    ser.stopbits = serial.STOPBITS_ONE
+    ser.timeout = 0.1
+    ser.xonxoff = False
+    ser.rtscts = False
+    ser.dsrdtr = False
+    ser.writeTimeout = 0
+    return ser
+
+def send(ser, command):
+    ser.write((command + '\r').encode())
+
+motor_state = {  
+    'M1': { 'COM': '/dev/tty.usbserial-FTVAH5JP0',
+            'old_speed': 1,
+            'new_speed': 1,
+            'direction': 1,
+            'cruise': 0.5,
+            'timer': 0},
+    
+    'M2': { 'COM': '/dev/tty.usbserial-FTVAH5JP1',
+            'old_speed': 1,
+            'new_speed': 1,
+            'direction': 1,
+            'cruise': 0.5,
+            'timer': 0},
+    
+    'M3': { 'COM': '/dev/tty.usbserial-FTVAH5JP2',
+            'old_speed': 1,
+            'new_speed': 1,
+            'direction': 1,
+            'cruise': 0.5,
+            'timer': 0},
+    
+    'M4': { 'COM': '/dev/tty.usbserial-FTVAH5JP3',
+            'old_speed': 1,
+            'new_speed': 1,
+            'direction': 1,
+            'cruise': 0.5,
+            'timer': 0},
+    
+    'M5': { 'COM': '/dev/tty.usbserial-FTVAGT6O0',
+            'old_speed': 1,
+            'new_speed': 1,
+            'direction': 1,
+            'cruise': 0.5,
+            'timer': 0},
+    
+    # 'M6': { 'COM': '/dev/tty.usbserial-FTVAGT6O1',
+    #         'old_speed': 1,
+    #         'new_speed': 1,
+    #         'direction': 1,
+    #         'cruise': 0.5,
+    #         'timer': 0},
+    
+    'M7': { 'COM': '/dev/tty.usbserial-FTVAGT6O2',
+            'old_speed': 1,
+            'new_speed': 1,
+            'direction': 1,
+            'cruise': 0.5,
+            'timer': 0},
+    
+    'M8': { 'COM': '/dev/tty.usbserial-FTVAGT6O3',
+            'old_speed': 1,
+            'new_speed': 1,
+            'direction': 1,
+            'cruise': 0.5,
+            'timer': 0},
+    
+    'M9': { 'COM': '/dev/tty.usbserial-FTXIX7OK0',
+            'old_speed': 1,
+            'new_speed': 1,
+            'direction': 1,
+            'cruise': 0.5,
+            'timer': 0},
+    
+    'M10': { 'COM': '/dev/tty.usbserial-FTXIX7OK1', 
+             'old_speed': 1,
+             'new_speed': 1,
+             'direction': 1,
+             'cruise': 0.5,
+             'timer': 0},
+    
+    'M11': { 'COM': '/dev/tty.usbserial-FTXIX7OK2', 
+             'old_speed': 1,
+             'new_speed': 1,
+             'direction': 1,
+             'cruise': 0.5,
+             'timer': 0},
+    
+    'M12': { 'COM': '/dev/tty.usbserial-FTXIX7OK3', 
+             'old_speed': 1,
+             'new_speed': 1,
+             'direction': 1,
+             'cruise': 0.5,
+             'timer': 0},
+}
+
+for motor in motor_state.keys():
+    COM = motor_state[motor]['COM']
+    motor_state[motor]['Serial'] = motor_init(COM)
+    motor_state[motor]['Serial'].open()
+    send(motor_state[motor]['Serial'], 'EG3600')
+    send(motor_state[motor]['Serial'], 'SP0')
+    send(motor_state[motor]['Serial'], 'VE1')
+
+    
+### INPUTS: Specify statistical behavior of both motor speed and cruise time
+# Speed
+mean_speed = 2
+speed_norm_std = 0.5
+# Time
+cruise_time_constant = 1
+resolution = 0.1
+mean_cruise = 1
+cruise_norm_std = 0.5
+
+
+### INITIALIZE
+initial_speed = 0
+initial_random_speeds = np.random.normal(loc = mean_speed, scale = speed_norm_std * mean_speed, size = len(motor_state.keys()))
+initial_random_speeds = np.abs(initial_random_speeds)
+initial_random_cruise_times = np.random.normal(loc = mean_cruise, scale = cruise_norm_std * mean_cruise, size = len(motor_state.keys()))
+initial_random_cruise_times = np.abs(initial_random_cruise_times)
+random_directions = np.random.choice([-1, 1], size = len(motor_state.keys()))
+
+
+for ii, motor in enumerate(motor_state.keys()):
+    motor_state[motor]['old_speed'] = 1
+    motor_state[motor]['new_speed'] = np.round(initial_random_speeds[ii], 3)
+    motor_state[motor]['direction'] = random_directions[ii]
+    ### This will offset the start up of each motor
+    motor_state[motor]['cruise'] = initial_random_cruise_times[ii]
+    ### THis will make all the motors switch speeds at the same time
+    # motor_state[motor]['cruise'] = cruise_time_constant
+    motor_state[motor]['timer'] = 0
+
+for motor in motor_state.keys():
+        ser = motor_state[motor]['Serial']
+        send(ser, 'JS1')
+        send(ser, 'CJ')
+
+
+### MAIN LOOP  
+t0 = time.perf_counter()
+
+try:
+        while True:
+                
+                clock = (time.perf_counter() - t0)
+
+                for motor in motor_state.keys():
+
+                        old_speed = motor_state[motor]['old_speed']
+                        new_speed = motor_state[motor]['new_speed']
+                        direction = motor_state[motor]['direction']
+                        cruise = motor_state[motor]['cruise']
+                        timer = motor_state[motor]['timer']
+
+                        if (clock - timer) > cruise:
+                                signal = new_speed * direction
+                                motor_command = 'CS' + str(signal)
+                                send(motor_state[motor]['Serial'], motor_command)
+
+                                motor_state[motor]['direction'] = -1 * motor_state[motor]['direction']
+                                motor_state[motor]['timer'] = clock 
+                                # Random speed
+                                rand_speed = np.random.normal(loc = mean_speed, scale = speed_norm_std * mean_speed, size = 1)
+                                rand_speed = np.abs(rand_speed)
+                                
+                                motor_state[motor]['cruise'] = cruise_time_constant
+                                motor_state[motor]['new_speed'] = np.round(rand_speed[0], 3)
+                                motor_state[motor]['old_speed'] = motor_state[motor]['new_speed']
+
+                        elif (clock - timer) <= cruise:
+                                signal = old_speed * direction
+                                motor_command = 'CS' + str(signal)
+                                send(motor_state[motor]['Serial'], motor_command)
+
+                time.sleep(resolution)
+
+except KeyboardInterrupt:
+       ### Stop motors
+        for motor in motor_state.keys():
+                ser = motor_state[motor]['Serial']
+                send(ser, 'ST')
+                send(ser, 'VE3')
+        # Pause for effect
+        time.sleep(2)
+        ### Home motors
+        for motor in motor_state.keys():
+                ser = motor_state[motor]['Serial']
+                send(ser, 'FP0')
+

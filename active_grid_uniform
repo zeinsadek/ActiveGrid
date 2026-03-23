@@ -1,0 +1,122 @@
+# PORTLAND STATE UNIVERISTY: WET LAB ACTIVE GRID
+# Zein Sadek
+
+import numpy as np
+import time
+import serial
+import serial.tools.list_ports
+import random
+
+def motor_init(port):
+    ser = serial.Serial()
+    ser.port = port
+    ser.baudrate = 9600
+    ser.bytesize = serial.EIGHTBITS
+    ser.parity = serial.PARITY_NONE
+    ser.stopbits = serial.STOPBITS_ONE
+    ser.timeout = 0.1
+    ser.xonxoff = False
+    ser.rtscts = False
+    ser.dsrdtr = False
+    ser.writeTimeout = 0
+    return ser
+
+def send(ser, command):
+    ser.write((command + '\r').encode())
+  
+### Controls for each motor
+constant_speed = 1
+constant_direction = 'CW'
+
+motor_details = {
+    'M1': {'COM': '/dev/tty.usbserial-FTVAH5JP0',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M2': {'COM': '/dev/tty.usbserial-FTVAH5JP1',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M3': {'COM': '/dev/tty.usbserial-FTVAH5JP2',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M4': {'COM': '/dev/tty.usbserial-FTVAH5JP3',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M5': {'COM': '/dev/tty.usbserial-FTVAGT6O0',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+#     'M6': {'COM': '/dev/tty.usbserial-FTVAHFJ10',
+#            'Direction': constant_direction,
+#            'Speed': constant_speed},
+
+    'M7': {'COM': '/dev/tty.usbserial-FTVAGT6O2',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M8': {'COM': '/dev/tty.usbserial-FTVAGT6O3',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M9': {'COM': '/dev/tty.usbserial-FTXIX7OK0',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M10': {'COM': '/dev/tty.usbserial-FTXIX7OK1',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M11': {'COM': '/dev/tty.usbserial-FTXIX7OK2',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M12': {'COM': '/dev/tty.usbserial-FTXIX7OK3',
+           'Direction': constant_direction,
+           'Speed': constant_speed}
+}
+
+### Establish serial communication for all motors
+# Store serial item in motor dictionary
+for motor in motor_details.keys():
+    COM = motor_details[motor]['COM']
+    motor_details[motor]['Serial'] = motor_init(COM)
+    motor_details[motor]['Serial'].open()
+    send(motor_details[motor]['Serial'], 'EG3600')
+    send(motor_details[motor]['Serial'], 'SP0')
+    send(motor_details[motor]['Serial'], 'VE3')
+
+
+# start = time.perf_counter()
+
+for motor in motor_details.keys():
+    ser = motor_details[motor]['Serial']
+    speed = str(motor_details[motor]['Speed'])
+    direction = motor_details[motor]['Direction']
+
+    if direction == 'CW':
+        set_speed = 'CS' + speed
+    elif direction == 'CCW':
+        set_speed = 'CS' + '-' + speed
+
+    send(ser, 'JS1')
+    send(ser, 'CJ')
+    send(ser, set_speed)
+
+# finish = time.perf_counter()
+
+# print(f'{finish - start} seconds')
+
+
+stop_signal = input('Hit "x" key to stop Active Grid\n')
+
+if stop_signal == 'x':
+    for motor in motor_details.keys():
+        ser = motor_details[motor]['Serial']
+        send(ser, 'SJ')
+        send(ser, 'FP0')
+else:
+    pass
+

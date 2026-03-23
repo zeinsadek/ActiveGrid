@@ -1,0 +1,152 @@
+# PORTLAND STATE UNIVERISTY: WET LAB ACTIVE GRID
+# Zein Sadek
+
+import multiprocessing
+import concurrent.futures
+import itertools
+from threading import Timer
+from tokenize import PseudoExtras
+import numpy as np
+import time
+import serial
+import serial.tools.list_ports
+import random
+
+def motor_init(port):
+    ser = serial.Serial()
+    ser.port = port
+    ser.baudrate = 9600
+    ser.bytesize = serial.EIGHTBITS
+    ser.parity = serial.PARITY_NONE
+    ser.stopbits = serial.STOPBITS_ONE
+    ser.timeout = 0.1
+    ser.xonxoff = False
+    ser.rtscts = False
+    ser.dsrdtr = False
+    ser.writeTimeout = 0
+    return ser
+
+def send(ser, command):
+    ser.write((command + '\r').encode())
+  
+constant_speed = 1
+constant_direction = 'CW'
+
+motor_details = {
+    'M1': {'COM': '/dev/tty.usbserial-FTVAH5JP0',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M2': {'COM': '/dev/tty.usbserial-FTVAH5JP1',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M3': {'COM': '/dev/tty.usbserial-FTVAH5JP2',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M4': {'COM': '/dev/tty.usbserial-FTVAH5JP3',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M5': {'COM': '/dev/tty.usbserial-FTVAGT6O0',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    ### Sharing driver with M5 for now
+    # 'M6': {'COM': '/dev/tty.usbserial-FTVAH5JP1',
+    #        'Direction': constant_direction,
+    #        'Speed': 0},
+
+    'M7': {'COM': '/dev/tty.usbserial-FTVAGT6O2',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M8': {'COM': '/dev/tty.usbserial-FTVAGT6O3',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M9': {'COM': '/dev/tty.usbserial-FTXIX7OK0',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M10': {'COM': '/dev/tty.usbserial-FTXIX7OK1',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M11': {'COM': '/dev/tty.usbserial-FTXIX7OK2',
+           'Direction': constant_direction,
+           'Speed': constant_speed},
+
+    'M12': {'COM': '/dev/tty.usbserial-FTXIX7OK3',
+           'Direction': constant_direction,
+           'Speed': constant_speed}
+}
+
+def motor_setter(motor, speed, direction, clock, switch_time):
+
+       if clock > switch_time:
+
+              if direction == 1:
+                     set_speed = 'CS' + str(speed)
+              elif direction == -1:
+                     set_speed = 'CS-' + str(speed)
+
+              send(motor_details[motor]['Serial'], 'CJ')
+              send(motor_details[motor]['Serial'], set_speed)
+       elif clock <= switch_time:
+              ### stay at previous speed/direction
+              pass
+
+### TIME
+pseduo_time = 0
+resolution = 0.1
+
+### RANDOMIZER
+# Speed
+speed_limit = 10
+mean_speed = 4
+speed_norm_std = 0.5
+# Time
+mean_delay = 1
+delay_norm_std = 0.5
+interval = 2
+
+### INITIALIZE MOTION
+for motor in motor_details.keys():
+       COM = motor_details[motor]['COM']
+       motor_details[motor]['Serial'] = motor_init(COM)
+       motor_details[motor]['Serial'].open()
+
+if __name__ == '__main__':
+
+       ### INITILIZE
+       switch = np.random.normal(loc = mean_delay, scale = delay_norm_std * mean_delay, size = len(motor_details.keys()))
+       rand_speed = np.random.normal(loc = mean_speed, scale = speed_norm_std * mean_speed, size = len(motor_details.keys()))
+       init_directions = np.random.choice([-1, 1], size = 12)
+
+       try:
+              while True:
+                     ### MOTOR COMMAND                    
+                     for ii, motor in enumerate(motor_details.keys()):
+                            motor_setter(motor, rand_speed[ii], pseduo_time, switch[ii])
+                     
+                     ### CLOCKING
+                     if pseduo_time > interval:
+                            pseduo_time = 0
+                            switch = np.random.normal(loc = mean_delay, scale = delay_norm_std * mean_delay, size = len(motor_details.keys()))
+                            rand_speed = np.random.normal(loc = mean_speed, scale = speed_norm_std * mean_speed, size = len(motor_details.keys()))
+                            init_directions = -1 * init_directions
+
+                     time.sleep(resolution)
+                     pseduo_time += resolution
+
+
+
+       except KeyboardInterrupt:
+              for motor in motor_details.keys():
+                     ser = motor_details[motor]['Serial']
+                     send(ser, 'ST')
+              
+              print("Press Ctrl-C to terminate while statement")
+              raise
